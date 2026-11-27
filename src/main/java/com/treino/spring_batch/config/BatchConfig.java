@@ -26,7 +26,7 @@ public class BatchConfig {
     public FlatFileItemReader<ProdutoCsvDTO> reader () {
         return new FlatFileItemReaderBuilder<ProdutoCsvDTO>()
                 .name("produtoCsvReader")
-                .resource(new ClassPathResource("produto.csv"))
+                .resource(new ClassPathResource("produtos.csv"))
                 .linesToSkip(1) // pula a linha do cabeçalho
                 .delimited() // separador padrâo: vírgula
                 .names("nome", "preco", "estoque") // nomes dos campos no DTO
@@ -53,7 +53,8 @@ public class BatchConfig {
             RepositoryItemWriter<ProdutoEntity> writer
     ) {
         return new StepBuilder("importarProdutosStep", jobRepository)
-                .<ProdutoCsvDTO, ProdutoEntity>chunk(20, transactionManager)
+                .<ProdutoCsvDTO, ProdutoEntity>chunk(20)
+                .transactionManager(transactionManager)
                 .reader(reader)
                 .processor(processor)
                 .writer(writer)
