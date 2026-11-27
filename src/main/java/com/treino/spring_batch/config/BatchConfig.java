@@ -1,0 +1,70 @@
+package com.treino.spring_batch.config;
+
+import com.treino.spring_batch.dto.ProdutoCsvDTO;
+import com.treino.spring_batch.entity.ProdutoEntity;
+import com.treino.spring_batch.processor.ProdutoProcessor;
+import com.treino.spring_batch.repository.ProdutoRepository;
+import org.springframework.batch.core.job.Job;
+import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.step.Step;
+import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.batch.infrastructure.item.data.RepositoryItemWriter;
+import org.springframework.batch.infrastructure.item.data.builder.RepositoryItemWriterBuilder;
+import org.springframework.batch.infrastructure.item.file.FlatFileItemReader;
+import org.springframework.batch.infrastructure.item.file.builder.FlatFileItemReaderBuilder;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.transaction.PlatformTransactionManager;
+
+@Configuration
+public class BatchConfig {
+
+    // READER: lê o CSV linha por linha e cria um ProdutoCsvDTO para cada uma
+    @Bean
+    public FlatFileItemReader<ProdutoCsvDTO> reader () {
+        return new FlatFileItemReaderBuilder<ProdutoCsvDTO>()
+                .name("produtoCsvReader")
+                .resource(new ClassPathResource("produto.csv"))
+                .linesToSkip(1) // pula a linha do cabeçalho
+                .delimited() // separador padrâo: vírgula
+                .names("nome", "preco", "estoque") // nomes dos campos no DTO
+                .targetType(ProdutoCsvDTO.class) // classe destino
+                .build();
+    }
+
+    // WRITER: grava cada item válido no banco usando o repository
+    @Bean
+    public RepositoryItemWriter<ProdutoEntity> writer (ProdutoRepository repository) {
+        return new RepositoryItemWriterBuilder<ProdutoEntity>()
+                .repository(repository)
+                .methodName("save")
+                .build();
+    }
+
+    // STEP: orientação a chunk, bloco de 20 itens
+    @Bean
+    public Step importarProdutosStep (
+            JobRepository jobRepository,
+            PlatformTransactionManager transactionManager,
+            FlatFileItemReader<ProdutoCsvDTO> reader,
+            ProdutoProcessor processor,
+            RepositoryItemWriter<ProdutoEntity> writer
+    ) {
+        return new StepBuilder("importarProdutosStep", jobRepository)
+                .<ProdutoCsvDTO, ProdutoEntity>chunk(20, transactionManager)
+                .reader(reader)
+                .processor(processor)
+                .writer(writer)
+                .build();
+    }
+
+    // JOB: o processo completo, com um único step por enquanto
+    @Bean
+    public Job importarProdutosJob (JobRepository jobRepository, Step importarProdutosStep) {
+        return new JobBuilder("importarProdutosJob", jobRepository)
+                .start(importarProdutosStep)
+                .build();
+    }
+}
