@@ -2,6 +2,7 @@ package com.treino.spring_batch.processor;
 
 import com.treino.spring_batch.dto.ProdutoCsvDTO;
 import com.treino.spring_batch.entity.ProdutoEntity;
+import com.treino.spring_batch.exception.ProdutoInvalidoException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.batch.infrastructure.item.ItemProcessor;
 import org.springframework.stereotype.Component;
@@ -14,34 +15,43 @@ public class ProdutoProcessor implements ItemProcessor<ProdutoCsvDTO, ProdutoEnt
     @Override
     public @Nullable ProdutoEntity process(ProdutoCsvDTO item) throws Exception {
 
+        String linha = item.getNome()+ "," + item.getPreco() + "," + item.getEstoque();
+
         if (item.getNome() == null || item.getNome().isBlank()) {
-            return null;
+            throw new ProdutoInvalidoException("nome vazio", linha);
         }
 
         if (item.getPreco() == null || item.getPreco().isBlank()) {
-            return null;
+            throw new ProdutoInvalidoException("preco vazio", linha);
         }
 
         if (item.getEstoque() == null || item.getEstoque().isBlank()) {
-            return null;
+            throw new ProdutoInvalidoException("estoque vazio", linha);
         }
+
+        BigDecimal preco;
+        Integer estoque;
 
         try {
-            BigDecimal preco = new BigDecimal(item.getPreco().trim());
-            Integer estoque = Integer.valueOf(item.getEstoque().trim());
-
-            if (preco.compareTo(BigDecimal.ZERO) < 0 || estoque < 0) {
-                return null;
-            }
-
-            return ProdutoEntity.builder()
-                    .nome(item.getNome())
-                    .preco(preco)
-                    .estoque(estoque)
-                    .build();
+            preco = new BigDecimal(item.getPreco().trim());
+            estoque = Integer.valueOf(item.getEstoque().trim());
         } catch (NumberFormatException ex) {
-            return null;
+            throw new ProdutoInvalidoException("preco ou estoque nao numerico", linha);
         }
+
+        if (preco.compareTo(BigDecimal.ZERO) < 0) {
+            throw new ProdutoInvalidoException("preco negativo", linha);
+        }
+
+        if (estoque < 0) {
+            throw new ProdutoInvalidoException("estoque negativo", linha);
+        }
+
+        return ProdutoEntity.builder()
+                .nome(item.getNome())
+                .preco(preco)
+                .estoque(estoque)
+                .build();
 
     }
 }

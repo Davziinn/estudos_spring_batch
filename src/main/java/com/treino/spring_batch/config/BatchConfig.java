@@ -2,6 +2,8 @@ package com.treino.spring_batch.config;
 
 import com.treino.spring_batch.dto.ProdutoCsvDTO;
 import com.treino.spring_batch.entity.ProdutoEntity;
+import com.treino.spring_batch.exception.ProdutoInvalidoException;
+import com.treino.spring_batch.listener.ProdutoSkipListener;
 import com.treino.spring_batch.processor.ProdutoProcessor;
 import com.treino.spring_batch.repository.ProdutoRepository;
 import org.springframework.batch.core.job.Job;
@@ -50,7 +52,8 @@ public class BatchConfig {
             PlatformTransactionManager transactionManager,
             FlatFileItemReader<ProdutoCsvDTO> reader,
             ProdutoProcessor processor,
-            RepositoryItemWriter<ProdutoEntity> writer
+            RepositoryItemWriter<ProdutoEntity> writer,
+            ProdutoSkipListener skipListener
     ) {
         return new StepBuilder("importarProdutosStep", jobRepository)
                 .<ProdutoCsvDTO, ProdutoEntity>chunk(20)
@@ -58,6 +61,10 @@ public class BatchConfig {
                 .reader(reader)
                 .processor(processor)
                 .writer(writer)
+                .faultTolerant()
+                .skip(ProdutoInvalidoException.class)
+                .skipLimit(30)
+                .listener(skipListener)
                 .build();
     }
 
