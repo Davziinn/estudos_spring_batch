@@ -6,6 +6,8 @@ import com.treino.spring_batch.exception.ProdutoInvalidoException;
 import com.treino.spring_batch.listener.ProdutoSkipListener;
 import com.treino.spring_batch.processor.ProdutoProcessor;
 import com.treino.spring_batch.repository.ProdutoRepository;
+import com.treino.spring_batch.tasklet.DownloadArquivoTasklet;
+import org.springframework.batch.core.configuration.annotation.StepScope;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.builder.JobBuilder;
 import org.springframework.batch.core.repository.JobRepository;
@@ -15,9 +17,11 @@ import org.springframework.batch.infrastructure.item.data.RepositoryItemWriter;
 import org.springframework.batch.infrastructure.item.data.builder.RepositoryItemWriterBuilder;
 import org.springframework.batch.infrastructure.item.file.FlatFileItemReader;
 import org.springframework.batch.infrastructure.item.file.builder.FlatFileItemReaderBuilder;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.transaction.PlatformTransactionManager;
 
 @Configuration
@@ -25,12 +29,14 @@ public class BatchConfig {
 
     // READER: lê o CSV linha por linha e cria um ProdutoCsvDTO para cada uma
     @Bean
-    public FlatFileItemReader<ProdutoCsvDTO> reader () {
+    @StepScope
+    public FlatFileItemReader<ProdutoCsvDTO> reader (@Value("#{jobParameters['arquivo'] ?: 'produtos-baixado.csv'}") String nomeArquivo) {
         return new FlatFileItemReaderBuilder<ProdutoCsvDTO>()
                 .name("produtoCsvReader")
-                .resource(new ClassPathResource("produtos.csv"))
+                .resource(new FileSystemResource(nomeArquivo))
                 .linesToSkip(1) // pula a linha do cabeçalho
                 .delimited() // separador padrâo: vírgula
+                .delimiter(",")
                 .names("nome", "preco", "estoque") // nomes dos campos no DTO
                 .targetType(ProdutoCsvDTO.class) // classe destino
                 .build();
@@ -42,6 +48,13 @@ public class BatchConfig {
         return new RepositoryItemWriterBuilder<ProdutoEntity>()
                 .repository(repository)
                 .methodName("save")
+                .build();
+    }
+
+    @Bean
+    public Step baixarArquivoStep (JobRepository jobRepository, PlatformTransactionManager transactionManager, DownloadArquivoTasklet downloadArquivoTasklet) {
+        return new StepBuilder("baixarArquivoStep", jobRepository)
+                .tasklet(downloadArquivoTasklet, transactionManager)
                 .build();
     }
 
@@ -70,9 +83,10 @@ public class BatchConfig {
 
     // JOB: o processo completo, com um único step por enquanto
     @Bean
-    public Job importarProdutosJob (JobRepository jobRepository, Step importarProdutosStep) {
+    public Job importarProdutosJob (JobRepository jobRepository, Step baixarArquivoStep, Step importarProdutosStep) {
         return new JobBuilder("importarProdutosJob", jobRepository)
-                .start(importarProdutosStep)
+                .start(baixarArquivoStep)
+                .next(importarProdutosStep)
                 .build();
     }
 }
