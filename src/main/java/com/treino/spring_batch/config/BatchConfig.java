@@ -4,6 +4,7 @@ import com.treino.spring_batch.dto.ProdutoCsvDTO;
 import com.treino.spring_batch.entity.ProdutoEntity;
 import com.treino.spring_batch.exception.ProdutoInvalidoException;
 import com.treino.spring_batch.listener.ProdutoSkipListener;
+import com.treino.spring_batch.listener.RelatorioJobListener;
 import com.treino.spring_batch.processor.ProdutoProcessor;
 import com.treino.spring_batch.repository.ProdutoRepository;
 import com.treino.spring_batch.tasklet.DownloadArquivoTasklet;
@@ -24,6 +25,8 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import java.nio.file.Path;
+
 @Configuration
 public class BatchConfig {
 
@@ -33,7 +36,7 @@ public class BatchConfig {
     public FlatFileItemReader<ProdutoCsvDTO> reader (@Value("#{jobParameters['arquivo'] ?: 'produtos-baixado.csv'}") String nomeArquivo) {
         return new FlatFileItemReaderBuilder<ProdutoCsvDTO>()
                 .name("produtoCsvReader")
-                .resource(new FileSystemResource(nomeArquivo))
+                .resource(new FileSystemResource(Path.of("dados", nomeArquivo)))
                 .linesToSkip(1) // pula a linha do cabeçalho
                 .delimited() // separador padrâo: vírgula
                 .delimiter(",")
@@ -83,8 +86,9 @@ public class BatchConfig {
 
     // JOB: o processo completo, com um único step por enquanto
     @Bean
-    public Job importarProdutosJob (JobRepository jobRepository, Step baixarArquivoStep, Step importarProdutosStep) {
+    public Job importarProdutosJob (JobRepository jobRepository, Step baixarArquivoStep, Step importarProdutosStep, RelatorioJobListener relatorio) {
         return new JobBuilder("importarProdutosJob", jobRepository)
+                .listener(relatorio)
                 .start(baixarArquivoStep)
                 .next(importarProdutosStep)
                 .build();
