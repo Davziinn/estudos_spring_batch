@@ -2,6 +2,7 @@ package com.treino.spring_batch.config;
 
 import com.treino.spring_batch.dto.ProdutoCsvDTO;
 import com.treino.spring_batch.entity.ProdutoEntity;
+import com.treino.spring_batch.exception.ErroTemporarioException;
 import com.treino.spring_batch.exception.ProdutoInvalidoException;
 import com.treino.spring_batch.listener.ProdutoSkipListener;
 import com.treino.spring_batch.listener.RelatorioJobListener;
@@ -23,9 +24,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.retry.RetryPolicy;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import java.nio.file.Path;
+import java.time.Duration;
 
 @Configuration
 public class BatchConfig {
@@ -71,6 +74,13 @@ public class BatchConfig {
             RepositoryItemWriter<ProdutoEntity> writer,
             ProdutoSkipListener skipListener
     ) {
+
+        RetryPolicy retryPolicy = RetryPolicy.builder()
+                .maxRetries(3)
+                .delay(Duration.ofMillis(100))
+                .includes(ErroTemporarioException.class)
+                .build();
+
         return new StepBuilder("importarProdutosStep", jobRepository)
                 .<ProdutoCsvDTO, ProdutoEntity>chunk(20)
                 .transactionManager(transactionManager)
@@ -80,6 +90,7 @@ public class BatchConfig {
                 .faultTolerant()
                 .skip(ProdutoInvalidoException.class)
                 .skipLimit(30)
+                .retryPolicy(retryPolicy)
                 .listener(skipListener)
                 .build();
     }

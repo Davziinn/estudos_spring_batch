@@ -3,6 +3,7 @@ package com.treino.spring_batch.processor;
 import com.treino.spring_batch.dto.ProdutoCsvDTO;
 import com.treino.spring_batch.entity.ProdutoEntity;
 import com.treino.spring_batch.exception.ProdutoInvalidoException;
+import com.treino.spring_batch.service.CatalogoExternoSimulado;
 import org.jspecify.annotations.Nullable;
 import org.springframework.batch.infrastructure.item.ItemProcessor;
 import org.springframework.stereotype.Component;
@@ -11,6 +12,14 @@ import java.math.BigDecimal;
 
 @Component
 public class ProdutoProcessor implements ItemProcessor<ProdutoCsvDTO, ProdutoEntity> {
+
+    private final CatalogoExternoSimulado catalogo;
+
+    public ProdutoProcessor(CatalogoExternoSimulado catalogo) {
+        this.catalogo = catalogo;
+    }
+
+
 
     @Override
     public @Nullable ProdutoEntity process(ProdutoCsvDTO item) throws Exception {
@@ -46,6 +55,8 @@ public class ProdutoProcessor implements ItemProcessor<ProdutoCsvDTO, ProdutoEnt
         if (estoque < 0) {
             throw new ProdutoInvalidoException("estoque negativo", linha);
         }
+
+        catalogo.confirmarProduto(item.getNome().trim());
 
         return ProdutoEntity.builder()
                 .nome(item.getNome())
